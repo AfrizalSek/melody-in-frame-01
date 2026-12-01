@@ -242,9 +242,41 @@ class Canvas:
 
 # ---------------------------------------------------------------- layout
 
-def note_y(diatonic, top_line_y=580, step=13):
+def note_y(diatonic, top_line_y=552, step=19):
     """Staff y for a diatonic step; top line (F5, 38) sits at top_line_y."""
     return top_line_y + (38 - diatonic) * step
+
+
+def draw_treble_clef(c, cx, g_line_y):
+    """Vector G-clef: spiral around the G line + spine with top hook and tail curl."""
+    # Spiral: near-full circle around the G line (2nd line from bottom).
+    pts = []
+    for k in range(31):
+        a = math.radians(-90 + k * 12)
+        pts.append((cx + 30 * math.cos(a), g_line_y + 32 * math.sin(a)))
+    c.polyline(pts, 7, INK)
+    # Spine: top hook, sweep down through the spiral, tail curl below the staff.
+    spine = [
+        (cx - 28, g_line_y - 158), (cx - 22, g_line_y - 170),
+        (cx - 10, g_line_y - 172), (cx, g_line_y - 154),
+        (cx + 2, g_line_y - 126), (cx - 4, g_line_y - 86),
+        (cx - 8, g_line_y - 36), (cx - 4, g_line_y + 2),
+        (cx + 10, g_line_y + 34), (cx + 16, g_line_y + 54),
+        (cx + 10, g_line_y + 68), (cx - 6, g_line_y + 70),
+        (cx - 16, g_line_y + 60), (cx - 14, g_line_y + 48),
+    ]
+    c.polyline(spine, 7, INK)
+
+
+def draw_flag(c, sx, sy, up):
+    """Eighth-note flag at a stem end (sx, sy); up = stem points up."""
+    if up:
+        pts = [(sx, sy), (sx + 14, sy + 4), (sx + 26, sy + 16),
+               (sx + 30, sy + 34), (sx + 24, sy + 52), (sx + 12, sy + 60)]
+    else:
+        pts = [(sx, sy), (sx + 14, sy - 4), (sx + 26, sy - 16),
+               (sx + 30, sy - 34), (sx + 24, sy - 52), (sx + 12, sy - 60)]
+    c.polyline(pts, 6, INK)
 
 
 def render():
@@ -262,36 +294,53 @@ def render():
 
     # Your Melody label + Melody No.
     c.draw_text("YOUR MELODY", 512, 214, 34, INK, spacing=8)
-    c.draw_text("MELODY NO.", 512, 260, 36, MUTED, spacing=12)
-    c.draw_text(MELODY_NO, 512, 316, 160, INK, spacing=14, weight=27)
+    c.draw_text("MELODY NO.", 512, 260, 36, INK, spacing=12)
+    c.draw_text(MELODY_NO, 512, 316, 120, INK, spacing=14, weight=20)
 
-    # Staff
-    staff_x0, staff_x1 = 150, 874
+    # Staff (1.5x: line spacing 26 -> 38), lines at 552..704
+    staff_x0, staff_x1 = 150, 908
     for i in range(5):
-        y = 580 + i * 26
+        y = 552 + i * 38
         c.fill_rect(staff_x0, y - 1.5, staff_x1, y + 1.5, INK)
 
-    # Notes on the staff
-    note_xs = [180 + i * (844 - 180) / 7.0 for i in range(8)]
+    # Treble clef at the left of the staff (G line = 2nd from bottom, y=666)
+    draw_treble_clef(c, 204, 666)
+
+    # Notes on the staff (heads 1.5x: rx 24 -> 36, ry 17 -> 25; stems 80 -> 120)
+    # Stems follow pitch: above the middle line (B4) stem down, below stem up.
+    note_xs = [288 + i * (850 - 288) / 7.0 for i in range(8)]
     for i, (name, x) in enumerate(zip(NOTES, note_xs)):
         d = DIATONIC[name]
         y = note_y(d)
         if d > 38:  # ledger line above the staff (A5)
-            c.fill_rect(x - 38, y - 1.5, x + 38, y + 1.5, INK)
-        # stem up, then notehead
-        c.fill_rect(x + 21, y - 80, x + 26, y, INK)
-        c.fill_ellipse(x, y, 24, 17, INK)
+            c.fill_rect(x - 54, y - 1.5, x + 54, y + 1.5, INK)
+        if d >= 36:  # stem down
+            c.fill_rect(x - 36, y, x - 30, y + 120, INK)
+            if BEATS[i] == 0.5:
+                draw_flag(c, x - 30, y + 120, up=False)
+        else:  # stem up
+            c.fill_rect(x + 30, y - 120, x + 36, y, INK)
+            if BEATS[i] == 0.5:
+                draw_flag(c, x + 36, y - 120, up=True)
+        c.fill_ellipse(x, y, 36, 25, INK)
+
+    # Bar line after note 4 + double bar (thin + thick) at the end
+    c.fill_rect(566, 552, 570, 704, INK)
+    c.fill_rect(890, 552, 893, 704, INK)
+    c.fill_rect(897, 552, 905, 704, INK)
 
     # Note names under the staff + beat ticks (rhythm from the recipe)
+    # Labels sit below the lowest head (D4 head ends y=748); cap 40 keeps a
+    # readable gap between adjacent labels at the 80px note spacing.
     for name, x, beat in zip(NOTES, note_xs, BEATS):
-        c.draw_text(name, x, 726, 46, INK, spacing=4, weight=8)
+        c.draw_text(name, x, 754, 40, INK, spacing=4, weight=7)
         tick = 52 if beat == 1.0 else 26
-        c.fill_rect(x - tick / 2, 792, x + tick / 2, 797, GOLD)
+        c.fill_rect(x - tick / 2, 806, x + tick / 2, 811, GOLD)
 
-    # Footer
-    c.fill_rect(332, 828, 692, 830.5, GOLD)
-    c.draw_text("PRELUDE PASS #646", 512, 852, 28, INK, spacing=4)
-    c.draw_text("AGENT ID BUBUT.AI - BNB CHAIN", 512, 896, 20, MUTED, spacing=4)
+    # Footer (tightened: rule 828 -> 822, lines up 10-16px)
+    c.fill_rect(332, 822, 692, 824.5, GOLD)
+    c.draw_text("PRELUDE PASS #646", 512, 840, 28, INK, spacing=4)
+    c.draw_text("AGENT ID BUBUT.AI - BNB CHAIN", 512, 878, 20, MUTED, spacing=4)
 
     return c
 
